@@ -1,5 +1,7 @@
 INCLUDES = -I. -I.. 
 
+export HOST_CPU := $(shell uname -m)
+
 export CC := gcc
 export CXX := g++
 
