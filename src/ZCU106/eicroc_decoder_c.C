@@ -67,7 +67,7 @@ int eicroc_decoder_c::rbv1(u_int datum)
 
 	re_state: ;
 
-//	LOG(TERR,"State %d: 0x%08X",state,datum) ;
+	LOG(DBG,"rbv1 State %d: 0x%08X",state,datum) ;
 
 	switch(state) {
 	case 0 :	// tslice header
@@ -139,6 +139,8 @@ int eicroc_decoder_c::rbv1(u_int datum)
 
 		// move to start of lane data...
 		for(int i=0;i<1000;i++) {
+			LOG(DBG,"... bit %d = %d",i,lane[lx][i]) ;
+
 			if(lane[lx][i]==1) {
 				lane_start_ix = i ;
 				break ;
@@ -168,6 +170,8 @@ int eicroc_decoder_c::rbv1(u_int datum)
 				if(lane[lx][i]==1) break ;
 				i_start++ ;
 			}
+
+			LOG(DBG,"lane %d: start at %d",lx,i_start) ;
 
 //			// hack to move to start of lane
 //			if(lane[lx][0]==1) ;
@@ -475,13 +479,22 @@ int eicroc_decoder_c::decode(char *buff)
 					for(int i=1;i<=24;i++) {
 						int ix = (i-1)%3 ;
 
+
+
 						word |= byte[i]<<((2-ix)*8) ;
 
+						//printf("+++ row %d: %d %d: 0x%X 0x%X\n",row,i,ix,word,byte[i]) ;
+
+
 						if(ix==2) {
-							int adc = (word>>13)&0xFF ;
-							int tdc = word & 0x3FF ;
-							int disc = (word&(1<<12))?1:0 ;
+							u_int adc = (word>>13)&0xFF ;
+							u_int tdc = word & 0x3FF ;
+							u_int disc = (word&(1<<12))?1:0 ;
 							
+							u_int masked = word & ((1<<10) | (1<<23)) ;
+
+							LOG(DBG,"masked row %d, tb %d: 0x%X",row,tb,masked) ;
+
 							//printf("... tb %d: ADC %d, TDC %d, disc %d\n",
 							//       tb,adc,tdc,disc) ;
 

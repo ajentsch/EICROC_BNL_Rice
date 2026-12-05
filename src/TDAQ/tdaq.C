@@ -24,6 +24,164 @@ struct conn {
     FILE *out;     /* write side (fdopen of dup(fd)) */
 };
 
+static int conn_open(struct conn *c, const char *host, const char *port) ;
+static void conn_close(struct conn *c) ;
+static int parse_hostport(const char *arg, char *host, size_t hsz,
+                          char *port, size_t psz) ;
+
+
+
+
+
+int main(int argc, char **argv)
+{
+	char host[256], port[16];
+	const char *hp = NULL;
+	int opt;
+	const char *ofname = 0 ;
+	int text_mode = 0 ;
+
+	while ((opt = getopt(argc, argv, "+H:f:D:t")) != -1) {
+	switch (opt) {
+        case 'H': 
+		hp = optarg; 
+		break;
+	case 'f' :
+		ofname = optarg ;
+		break ;
+	case 'D' :
+		rtsLogLevel = atoi(optarg) ;
+		break ;
+	case 't' :
+		text_mode = 1 ;
+		break ;
+        default:
+		LOG(ERR,"usage: %s [-H host[:port]] [-D log_level] [-f outfile] -- remote flags", argv[0]);
+		return 2;
+        }
+	}
+
+	
+	// get the host and port from -H
+	if (parse_hostport(hp, host, sizeof host, port, sizeof port) < 0) {
+		LOG(ERR,"bad -H argument: %s", hp ? hp : "");
+		return 2;
+	}
+
+	signal(SIGPIPE, SIG_IGN);   /* get EPIPE from writes instead of dying */
+
+	// connect
+	struct conn c;
+	if (conn_open(&c, host, port) < 0) {
+		LOG(ERR,"connection failed to %s:%s [%s]",host,port,strerror(errno)) ;
+		return 1;
+	}
+
+
+	
+	LOG(INFO,"connected to %s:%s", host, port);
+
+
+	// concatenate all the parameters after "--" into 1 string and pass it to the remote eicroc
+	char cmd[256] ;
+	cmd[0] = 0 ;
+	for(int i=optind;i<argc;i++) {
+		strcat(cmd,argv[i]) ;
+		strcat(cmd," ") ;
+	}
+
+	if(cmd[0]==0) {	// oh, well... use defaults
+		fprintf(c.out, "-R 1 -A 0 -F 0 -m 1\n");
+	}
+	else {
+		fprintf(c.out, "%s\n",cmd);
+	}
+
+	fflush(c.out);	// goes to the remote gost...
+
+	char buf[65536];
+	
+	FILE *ofile = 0 ;
+
+	if(ofname) {
+		ofile = fopen(ofname,"w") ;
+		if(ofile==0) {
+			LOG(ERR,"Can't create \"%s\" [%s]",ofname,strerror(errno)) ;
+			return -1 ;
+		}
+	}
+	else {
+		ofile = stdout ;
+	}
+
+	if(text_mode) {
+		LOG(WARN,"Entering text mode. Type quit to quit.") ;
+
+		while(fgets(buf,sizeof(buf),stdin)!=0) {
+			buf[strlen(buf)-1] = 0 ;
+			LOG(TERR,"Read [%s]",buf) ;
+			if(strstr(buf,"quit")) break ;
+
+			fprintf(c.out,"%s\n",buf) ;
+			fflush(c.out) ;
+			// I support
+			// i2c_wr 0xXX 0xX 
+			// i2c_rd
+			// run_start events
+		}
+	}
+
+
+	// and now start reading from the socket
+	LOG(INFO,"Waiting for ZCU") ;
+
+	while(!feof(c.in)) {
+		if(fgets(buf,sizeof(buf),c.in)==0) {
+			LOG(NOTE,"Read 0?") ;
+			continue ;
+		}
+
+		if(strstr(buf," [line ")) {		// signature of the LOG
+			fprintf(stderr,"%s",buf) ;
+
+			if(strstr(buf,"USE_FILENAME")) {
+				
+				if(ofile && ofile!=stdout) {	// don't close stdout!
+					fclose(ofile) ;
+					ofile = 0 ;
+				}
+
+//				LOG(INFO,"Using file \"%s\"",fname) ;
+				//ofile = fopen(fname,"w") ;
+				
+
+			}
+
+		}
+		else if(strstr(buf,"STARTING_BINARY")) {	// for later use
+			LOG(INFO,"Binary starting") ;
+		}
+		else {
+			fprintf(ofile,"%s",buf) ;		// data to stdout
+		}
+	}
+
+#if 0
+	// this will be used for binary data later on...
+	size_t n;
+	while ((n = fread(buf, 1, sizeof buf, c.in)) > 0) {
+		LOG(TERR,"Read %d bytes",n) ;
+	}
+
+#endif
+
+
+	conn_close(&c);
+
+	LOG(INFO,"Done.") ;
+	return 0;
+}
+
 /* Split "host:port" into host and port. Missing parts get the defaults.
    Accepts: host, host:port, :port, [v6addr], [v6addr]:port.
    A bare IPv6 literal (several colons, no brackets) is taken as host only. */
@@ -114,7 +272,11 @@ static int conn_open(struct conn *c, const char *host, const char *port)
        writing. This avoids the fflush/fseek dance that a single "r+"
        stream would need between reads and writes. */
     int wfd = dup(fd);
-    if (wfd < 0) { perror("dup"); close(fd); return -1; }
+    if (wfd < 0) { 
+	LOG(ERR,"dup [%s]",strerror(errno)) ;
+	close(fd); 
+	return -1; 
+    }
 
     c->fd  = fd;
     c->in  = fdopen(fd,  "r");
@@ -139,92 +301,3 @@ static void conn_close(struct conn *c)
     c->fd = -1;
 }
 
-int main(int argc, char **argv)
-{
-	char host[256], port[16];
-	const char *hp = NULL;
-	int opt;
-
-	while ((opt = getopt(argc, argv, "+H:")) != -1) {
-	switch (opt) {
-        case 'H': 
-		hp = optarg; 
-		break;
-        default:
-		LOG(ERR,"usage: %s [-H host[:port]] other flags", argv[0]);
-		return 2;
-        }
-	}
-
-	
-	// get the host and port from -H
-	if (parse_hostport(hp, host, sizeof host, port, sizeof port) < 0) {
-		LOG(ERR,"bad -H argument: %s", hp ? hp : "");
-		return 2;
-	}
-
-	signal(SIGPIPE, SIG_IGN);   /* get EPIPE from writes instead of dying */
-
-	// connect
-	struct conn c;
-	if (conn_open(&c, host, port) < 0) {
-		LOG(ERR,"connection failed to %s:%s [%s]",host,port,strerror(errno)) ;
-		return 1;
-	}
-
-
-	
-	LOG(INFO,"connected to %s:%s", host, port);
-
-
-	// concatenate all the parameters after "--" into 1 string and pass it to the remote eicroc
-	char cmd[256] ;
-	cmd[0] = 0 ;
-	for(int i=optind;i<argc;i++) {
-		strcat(cmd,argv[i]) ;
-		strcat(cmd," ") ;
-	}
-
-	if(cmd[0]==0) {	// oh, well... use defaults
-		fprintf(c.out, "-R 1 -A 0 -F 0 -m 1\n");
-	}
-	else {
-		fprintf(c.out, "%s\n",cmd);
-	}
-
-	fflush(c.out);	// goes to the remote gost...
-
-	char buf[65536];
-	
-	// and now start reading...
-	while(!feof(c.in)) {
-		if(fgets(buf,sizeof(buf),c.in)==0) {
-			LOG(NOTE,"Read 0?") ;
-			continue ;
-		}
-
-		if(strstr(buf," [line ")) {		// signature of the LOG
-			fprintf(stderr,"%s",buf) ;
-		}
-		else if(strstr(buf,"STARTING BINARY")) {	// for later use
-			LOG(INFO,"Binary starting") ;
-		}
-		else {
-			printf("%s",buf) ;		// data to stdout
-		}
-	}
-
-#if 0
-	// this will be used for binary data later on...
-	size_t n;
-	while ((n = fread(buf, 1, sizeof buf, c.in)) > 0) {
-		LOG(TERR,"Read %d bytes",n) ;
-	}
-
-#endif
-
-	conn_close(&c);
-
-	LOG(INFO,"Done.") ;
-	return 0;
-}

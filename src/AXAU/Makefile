@@ -3,8 +3,12 @@ include ../rtsmakefile.def
 
 #LDLIBS+= -lmosquitto
 
+ARCH := $(shell uname -m)
 
-BINS = eicroc machine parser dam_test eicroc_old
+.PHONY: save
+
+BINS := eicroc machine parser dam_test eicroc_old get_hit
+
 
 all: $(BINS)
 
@@ -15,9 +19,14 @@ dam_test : dam_test.o dam_c.o rbv1.o
 
 eicroc : eicroc.o eicroc_c.o dam_c.o regjson.o jparse.o rbv1.o zcu106lib.o alex_zcu.o
 
+eicroc_arm : eicroc.o eicroc_c.o dam_c.o regjson.o jparse.o rbv1.o zcu106lib.o alex_zcu.o
+	$(LINK.o) $^ -o $@
+
 parser : parser.o
 
 eicroc_old : eicroc_old.o dam_c.o rbv1.o 
+
+get_hit : get_hit.o ../ZCU106/eicroc_decoder_c.o
 
 depend:
 	@$(MAKEDEPEND)
@@ -25,8 +34,18 @@ depend:
 clean:
 	@$(CLEAN) $(BINS)
 
-save:
-	cp -a eicroc /RTS/bin
+
+save: /RTS/bin/eicroc
+
+/RTS/bin/eicroc: eicroc 
+	cp -a $< $@
+
+save_arm:
+	@if [ "$$(uname -m)" = "aarch64" ]; then \
+		cp -a eicroc_arm /RTS/bin ; \
+	else \
+		cp -a eicroc /RTS/bin ; \
+	fi
 
 install:
 	$(INSTALL) eicroc /RTS/bin
@@ -36,10 +55,12 @@ TARGET ?= petalinux@peta1
 DEST ?= src/AXAU
 PW ?= user
 
-FILES := eicroc.C eicroc_c.C eicroc_c.h dam_c.C dam_c.h
+FILES := eicroc.C eicroc_c.C eicroc_c.h dam_c.C dam_c.h Makefile
 
-scp: $(FILES)
-	sshpass -p '$(PW)' scp -p -o StrictHostKeyChecking=no $(FILES) $(TARGET):$(DEST)/
+peta: $(FILES)
+	@sshpass -p '$(PW)' scp -p -o StrictHostKeyChecking=no $(FILES) $(TARGET):src/AXAU/
+	@sshpass -p '$(PW)' scp -p -o StrictHostKeyChecking=no ../ALEX/alex_zcu.C $(TARGET):src/ALEX/
+	@sshpass -p '$(PW)' ssh $(TARGET) 'cd src/AXAU ; make eicroc ; make save'
 
 # DO NOT DELETE
 
@@ -58,6 +79,8 @@ eicroc_c.o: regjson.h
 eicroc_c.o: eicroc_c.h
 eicroc_old.o: ../LOG/rtsLog.h
 eicroc_old.o: dam_c.h
+get_hit.o: ../LOG/rtsLog.h
+get_hit.o: ../ZCU106/eicroc_decoder_c.h
 jparse.o: jparse.h
 parser.o: ../LOG/rtsLog.h
 regjson.o: regjson.h

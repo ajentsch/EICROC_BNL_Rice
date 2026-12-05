@@ -6,45 +6,58 @@
 #include <LOG/rtsLog.h>
 #include <ZCU106/zcu106.h>
 
-int rewriteLocalRegisters();
+// Tonko: added for the new style
+#include <AXAU/eicroc_c.h>
 
-int alex_zcu106(int asic_type, int run_type, int num_events, int mode)
+// Tonko: added static so it doesn't polute the main exec
+static int rewriteLocalRegisters(eicroc_c *eic);
+
+
+
+int alex_zcu106(eicroc_c *eic)
 {
+
+	int asic_type = eic->asic_type ;
+	int run_type = eic->run_type ;
+	int num_events = eic->num_events ;
+	int mode = eic->mode ;
+
 	LOG(INFO,"alex_zcu106: mode 0x%X  with ASIC type %d",mode, asic_type) ;
 
 	// do stuff depending on mode&0xFF
 
 	// e.g. open my local .py
-	if(asic_type == 0 ){ open_py("alex.py") ; }
-    else if(asic_type == 10){ open_py("eicroc0_global_reg_defaults.py") ; }
-    else{
-        LOG(ERR, "Bad ASIC type used...exiting...");
-        return 0;
-    }
+	if(asic_type == 0 ){ eic->open_py("alex.py") ; }
+	else if(asic_type == 10){ eic->open_py("eicroc0_global_reg_defaults.py") ; }
+	else{
+		LOG(ERR, "Bad ASIC type used...exiting...");
+		return 0;
+	}
 
 	int current_reg_DAC_pulser = 0;
 	int current_reg_MSB_Vth    = 0;
 	
 
 	// apply it
-	for(int i=0;i<reg_cou;i++) {
-		LOG(INFO, "Looping over Alex Regi assignments...%02X --> %02X", regs[i].reg, regs[i].val);
-		i2c_wr(regs[i].reg, regs[i].val) ;
-        i2c_rd(regs[i].reg);
-		
-        if(regs[i].reg == 0x400B){ current_reg_MSB_Vth = regs[i].val; }
-		if(regs[i].reg == 0x400C){ current_reg_DAC_pulser = regs[i].val; }
+	for(int i=0;i<eic->i2c_reg_cou;i++) {
+		LOG(INFO, "Looping over Alex Regi assignments...%02X --> %02X", eic->i2c_regs[i].reg, eic->i2c_regs[i].val);
 
-        if(regs[i].reg == 0x20B){ current_reg_MSB_Vth = regs[i].val; }
-	    if(regs[i].reg == 0x20C){ current_reg_DAC_pulser = regs[i].val; }
+		eic->i2c_wr(eic->i2c_regs[i].reg, eic->i2c_regs[i].val) ;
+		eic->i2c_rd(eic->i2c_regs[i].reg);
+		
+		if(eic->i2c_regs[i].reg == 0x400B){ current_reg_MSB_Vth = eic->i2c_regs[i].val; }
+		if(eic->i2c_regs[i].reg == 0x400C){ current_reg_DAC_pulser = eic->i2c_regs[i].val; }
+
+		if(eic->i2c_regs[i].reg == 0x20B){ current_reg_MSB_Vth = eic->i2c_regs[i].val; }
+		if(eic->i2c_regs[i].reg == 0x20C){ current_reg_DAC_pulser = eic->i2c_regs[i].val; }
 	}
 
 	// apply local defaults
-	//i2c_wr(0x0001,0x80) ;	// 7bits disc threshold
-	//i2c_wr(0x0002,0x00) ;	// vref 
-	//i2c_wr(0x0003,0x94) ;	// on_ctest?
-	//i2c_wr(0x0004,0x29) ;	// no idea... EICROC1 was 0x01
-	//i2c_wr(0x0005,0x00) ;	// no idea... EICROC1 was 0x20
+	//eic->i2c_wr(0x0001,0x80) ;	// 7bits disc threshold
+	//eic->i2c_wr(0x0002,0x00) ;	// vref 
+	//eic->i2c_wr(0x0003,0x94) ;	// on_ctest?
+	//eic->i2c_wr(0x0004,0x29) ;	// no idea... EICROC1 was 0x01
+	//eic->i2c_wr(0x0005,0x00) ;	// no idea... EICROC1 was 0x20
 
 	//eic_clib.write_asic_indirect_reg(0x400A, 0b00000000) # vth 7:0
 	//eic_clib.write_asic_indirect_reg(0x400B, 0b00000001) # bias PA + vth 9:8
@@ -137,11 +150,11 @@ int alex_zcu106(int asic_type, int run_type, int num_events, int mode)
 					LOG(INFO, "local_reg = 0x%X", local_reg+3);
 					LOG(INFO, "local_reg = 0x%X", local_reg+4);
 					
-                    i2c_wr(local_reg,     0x80); //turns on discriminator, set Vth_corr to 0
-                    i2c_wr(local_reg + 1, 0x00); //turns on integrator, sets Vref_corr to 0
-                    i2c_wr(local_reg + 2, 0x84); //turns on debug outputs (PA, TRGOUT), turns on PA, turns on in_ctest
-                    i2c_wr(local_reg + 3, 0x01); //turns on TDC
-                    i2c_wr(local_reg + 4, 0x00); //doesn't mask any ADCs
+                    eic->i2c_wr(local_reg,     0x80); //turns on discriminator, set Vth_corr to 0
+                    eic->i2c_wr(local_reg + 1, 0x00); //turns on integrator, sets Vref_corr to 0
+                    eic->i2c_wr(local_reg + 2, 0x84); //turns on debug outputs (PA, TRGOUT), turns on PA, turns on in_ctest
+                    eic->i2c_wr(local_reg + 3, 0x01); //turns on TDC
+                    eic->i2c_wr(local_reg + 4, 0x00); //doesn't mask any ADCs
 
                 }
             }
@@ -185,49 +198,53 @@ int alex_zcu106(int asic_type, int run_type, int num_events, int mode)
                 int localWrite = 0;                
 
                 if(asic_type == 0) { // EICROC0A pre metal fix
-		            i2c_wr(0x400A, tmp_LSB_actual_threshold);
-		            i2c_wr(0x400B, tmp_reg_high_vth_bits + tmp_MSB_actual_threshold);
-		            i2c_wr(0x400C, tmp_reg_high_DAC_pulser_bits + (63-qinj) );
+		            eic->i2c_wr(0x400A, tmp_LSB_actual_threshold);
+		            eic->i2c_wr(0x400B, tmp_reg_high_vth_bits + tmp_MSB_actual_threshold);
+		            eic->i2c_wr(0x400C, tmp_reg_high_DAC_pulser_bits + (63-qinj) );
 		
-		            localWrite = rewriteLocalRegisters();
+		            localWrite = rewriteLocalRegisters(eic);
 
-                    i2c_wr(0x1, 0x80 + vthcor);
-                    i2c_wr(0x2, vrefcor);
+                    eic->i2c_wr(0x1, 0x80 + vthcor);
+                    eic->i2c_wr(0x2, vrefcor);
 
          
                     if(localWrite == 1){
 		                sprintf(fname,"%svth_global_%d_q_inj_%d_vthcor_%d_vrefcor_%d.dta", outputFolderName, vth, qinj, vthcor, vrefcor);
-		                FILE *f = fopen(fname,"w") ;
-		                if(f==0) {
-			                LOG(ERR,"%s: %s",fname,strerror(errno)) ;
-			                break ;
-		                }
+		                //FILE *f = fopen(fname,"w") ;
+		                //if(f==0) {
+			        //        LOG(ERR,"%s: %s",fname,strerror(errno)) ;
+			        //        break ;
+		                //}
 
 		                LOG(TERR,"Running %d events into %s",num_events,fname) ;
 
-		                run_asic(f, num_events) ;	// readout num_events and store to f
-		                fclose(f) ;
+		                //eic->run_start(f, num_events) ;	// readout num_events and store to f
+		                //fclose(f) ;
+
+				eic->run_start(fname,num_events) ;
                     }
 
                 } //For ASIC EICROC0A pre metal fix
 
                 if(asic_type == 10) {// EICROC0 chip
 
-                    i2c_wr(0x20A, tmp_LSB_actual_threshold);
-                    i2c_wr(0x20B, tmp_reg_high_vth_bits + tmp_MSB_actual_threshold);
-                    i2c_wr(0x20C, tmp_reg_high_DAC_pulser_bits + (63-qinj) );
+                    eic->i2c_wr(0x20A, tmp_LSB_actual_threshold);
+                    eic->i2c_wr(0x20B, tmp_reg_high_vth_bits + tmp_MSB_actual_threshold);
+                    eic->i2c_wr(0x20C, tmp_reg_high_DAC_pulser_bits + (63-qinj) );
 
                     sprintf(fname,"%svth_global_%d_q_inj_%d_vthcor_%d_vrefcor_%d.dta", outputFolderName, vth, qinj, vthcor, vrefcor);
-                    FILE *f = fopen(fname,"w") ;
-                    if(f==0) {
-                        LOG(ERR,"%s: %s",fname,strerror(errno)) ;
-                        break ;
-                    }
+                    //FILE *f = fopen(fname,"w") ;
+                    //if(f==0) {
+                    //    LOG(ERR,"%s: %s",fname,strerror(errno)) ;
+                    //    break ;
+                    //}
 
                     LOG(TERR,"Running %d events into %s",num_events,fname) ;
 
-                    run_asic(f, num_events) ;   // readout num_events and store to f
-                    fclose(f) ;
+                    //eic->run_start(f, num_events) ;   // readout num_events and store to f
+                    //fclose(f) ;
+
+		    eic->run_start(fname,num_events) ;
                 }// EICROC0 chip
 
 
@@ -243,15 +260,14 @@ int alex_zcu106(int asic_type, int run_type, int num_events, int mode)
 }
 
 
-int rewriteLocalRegisters(){
+int rewriteLocalRegisters(eicroc_c *eic){
 
-    for(int i=0;i<reg_cou;i++) {
-        if(regs[i].reg < 0x4000){ 
-            LOG(INFO, "Re-writing local register...%02X --> %02X", regs[i].reg, regs[i].val);
-			i2c_wr(regs[i].reg,regs[i].val);
+    for(int i=0;i<eic->i2c_reg_cou;i++) {
+        if(eic->i2c_regs[i].reg < 0x4000){ 
+            LOG(INFO, "Re-writing local register...%02X --> %02X", eic->i2c_regs[i].reg, eic->i2c_regs[i].val);
+			eic->i2c_wr(eic->i2c_regs[i].reg,eic->i2c_regs[i].val);
 		}
     }	
 
 	return 1;
 }
-

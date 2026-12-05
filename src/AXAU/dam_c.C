@@ -1298,7 +1298,7 @@ int dam_c::clock_check(int do_log)
 	u_int c[7] ;
 
 	// reset
-	reg_wp(0,19) ;
+//	reg_wp(0,19) ;
 
 
 	if(!do_log) return 0 ;
@@ -1332,7 +1332,7 @@ int dam_c::clock_check(int do_log)
 int dam_c::status()
 {
 	u_int v ;
-	int ret ;
+	int ret = 0 ;
 
 	// General board status
 	v = reg_r(16) ;
@@ -2084,6 +2084,7 @@ int dam_c::init()
 
 
 	clock_check(1) ;
+
 
 	LOG(INFO,"DAM %d:init: board type %s(%d), lpgbt id 0x%02X, default GPIO 0x%04X",
 	    dam_ix, c_board, lpgbt_board_type,lpgbt_dev_id,lpgbt_gpio_cached) ;

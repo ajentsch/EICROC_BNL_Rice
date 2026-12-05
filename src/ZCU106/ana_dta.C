@@ -85,6 +85,8 @@ static int ped_add()
 			}
 
 
+			//if(r==11) printf("evt %d: %d\n",evts,adc) ;
+
 			tdc_mean[c][r][t] += tdc ;
 			tdc_sigma[c][r][t] += tdc*tdc ;
 
@@ -164,13 +166,16 @@ int main(int argc, char *argv[])
 	// setup
 	decoder.is_fcmd = 1 ;
 
-	while((c=getopt(argc,argv,"Et:")) != EOF) {
+	while((c=getopt(argc,argv,"Et:D:")) != EOF) {
 	switch(c) {
 	case 'E' :
 		decoder.is_fcmd = 0 ;	// use legacy DOUT, not SDOUT
 		break ;
 	case 't' :
 		run_type = atoi(optarg) ;
+		break ;
+	case 'D' :
+		rtsLogLevel = atoi(optarg) ;
 		break ;
 	}
 	}

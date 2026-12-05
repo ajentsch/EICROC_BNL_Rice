@@ -121,7 +121,10 @@ int main(int argc, char *argv[])
 	eic->feb_type = FEB_OMEGA ;
 	eic->asic_type = ASIC_EICROC1 ;
 
+	eic->rdo_id = 0 ;	// we will have multiple RDOs (geo_id) ;
 	eic->num_events = 1 ;
+
+	eic->asic_mask = 0x6 ;	// mask the upper 2 ASICs
 
 //	setvbuf(stdout, 0, _IOLBF, BUFSIZ) ;
 //	setvbuf(stderr, 0, _IOLBF, BUFSIZ) ;
@@ -164,8 +167,16 @@ int main(int argc, char *argv[])
 	}
 
 
-	while((c=getopt(use_argc, use_argv,":D:d:m:n:W:w:M:C:A:t:l:G:v:p:R:f:T:F:h?is")) != EOF) {
+	while((c=getopt(use_argc, use_argv,":a:D:d:m:n:W:w:M:C:A:t:l:G:v:p:R:f:T:F:r:h?is")) != EOF) {
 	switch(c) {
+	case 'a' :
+		if(sscanf(optarg,"0x%X",&eic->asic_mask)<=0) {
+			eic->asic_mask = atoi(optarg) ;
+		}
+		break ;
+	case 'r' :
+		eic->rdo_id = atoi(optarg) ;
+		break ;
 	case 'D' :
 		rtsLogLevel = atoi(optarg) ;
 		break ;
@@ -302,13 +313,22 @@ int main(int argc, char *argv[])
 	}
 
 	// user's overrides come last but before run-start
-	if((eic->mode & 0x100)==0x100) {	// Tonko's tests
+	if((eic->mode & 0xFF00)==0x100) {	// Tonko's tests
 		LOG(WARN,"Calling test code") ;
 
-		// nothing...
+		if((eic->mode & 0x0F0)==0x010) {
+			eic->asic_reset(1) ;
+		}
+		if((eic->mode & 0x0F0)==0x020) {
+			eic->asic_reset(2) ;
+		}
+
+		if((eic->mode & 0x0F0)==0x030) {
+			eic->eicroc0_hack() ;
+		}
 	}
 
-	if((eic->mode & 0x200)==0x200) {	// Alex
+	if((eic->mode & 0xFF00)==0x200) {	// Alex
 		LOG(WARN,"Calling Alex code -- not yet implemented") ;
 //		if(alex_zcu106(eic)<0) {
 //			LOG(INFO,"alex_zcu requests termination. Bye.") ;
@@ -316,6 +336,41 @@ int main(int argc, char *argv[])
 //		}
 	}
 
+
+	if((eic->mode & 0xFF00)==0xF00) {
+		char buff[256] ;
+		int ret ;
+		u_int iarg[2] ;
+
+		LOG(INFO,"Waiting for input:") ;
+
+		while(!feof(stdin)) {
+			
+			if(fgets(buff,sizeof(buff),stdin)==0) continue ;
+
+			if(buff[0]=='#' || buff[0]=='\n') continue ;
+
+			if(buff[strlen(buff)-1]=='\n') buff[strlen(buff)-1]=0 ;
+
+			LOG(TERR,"Entered [%s]",buff) ;
+
+			if(sscanf(buff,"run_start( %d",iarg)==1) {
+				LOG(INFO,"run_start(%d)",iarg[0]) ;
+				//ret=eic->run_start(stdout,iarg[0]) ;
+			}
+			else if(sscanf(buff,"i2c_wr( 0x%X, 0x%X",iarg,iarg+1)==2) {
+				ret = eic->i2c_wr(iarg[0],iarg[1]);
+				LOG(INFO,"i2c_wr(0x%04X,0x%02X)=0x%04X",iarg[0],iarg[1],ret) ;
+			}
+			else if(sscanf(buff,"i2c_rd(0x%X",iarg,iarg+1)==1) {
+				ret = eic->i2c_rd(iarg[0]);
+				LOG(INFO,"i2c_rd(0x%04X)=0x%04X",iarg[0],ret) ;
+			}
+		}
+
+		LOG(INFO,"Input done.") ;
+
+	}
 
 	// And now I start a run, if requested
 	if(eic->mode & 2) {

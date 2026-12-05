@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include <sys/types.h>
 #include <fcntl.h>
@@ -36,7 +37,14 @@ static u_int fw_flavor ;
 static int asic_type = 1 ;			// EICROC0A, EICROC1...
 
 
-
+static const char *usr_access_str(uint32_t v)
+{
+    static char s[20];
+    snprintf(s, sizeof s, "%04u-%02u-%02u %02u:%02u:%02u",
+	             ((v >> 17) & 0x3F) + 2000, (v >> 23) & 0x0F, (v >> 27) & 0x1F,
+		                  (v >> 12) & 0x1F, (v >> 6) & 0x3F, v & 0x3F);
+				      return s;
+}
 
 static int ser_open()
 {	
@@ -243,6 +251,13 @@ int run_asic(FILE *f, int nevents)
 
 	LOG(INFO,"Readout: %d events, FW flavor 0x%08X",nevents,fw_flavor) ;
 
+	if(fw_flavor<0x20260000) {
+		LOG(WARN,"Old format") ;
+	}
+
+	u_int v = rd(0) ;
+	wr(0,v|(1<<15)) ;
+
 	for(int e=0;e<nevents;e++) {
 		char cmd[16] ;
 
@@ -256,7 +271,7 @@ int run_asic(FILE *f, int nevents)
 			char buff[128] ;
 			ser_ln_read(buff) ;
 
-			//printf("... %s",buff) ;
+			//printf("... %s:   ",buff) ;
 
 			if(strstr(buff,"ERR")) {
 				LOG(ERR,"Event %d: %s",e,buff) ;
@@ -269,11 +284,17 @@ int run_asic(FILE *f, int nevents)
 			fprintf(f,"Evt %d: %d = 0x%s\n",e,i,buff) ;
 
 			// look for end of trailer
+	
 			if(fw_flavor==0xDEADC0DE) {	// old Jun 24, 2026 FW
 				if(strcmp(buff,"8FFFFFFF")==0) break ;
 			}
 			else {	// if(fw_flavor==0x09112026) {
-				if(strcmp(buff,"EEEEEC01")==0) break ;
+				if(fw_flavor< 0x20260000) {
+					if(strcmp(buff,"EEEEEC01")==0) break ;
+				}
+				else {
+					if(strcmp(buff,"EEEE1000")==0) break ;
+				}
 			}
 		}
 
@@ -284,12 +305,17 @@ int run_asic(FILE *f, int nevents)
 		LOG(NOTE,"Done evt %d, %d words after %d secs...",e,w_cou,time(0)-now) ;
 	}
 
+
+
 	// flush
 	for(int i=0;i<10;i++) {
 		char buff[128] ;
 		ser_ln_read(buff) ;
 //		LOG(TERR,"%d = %s",i,buff) ;
 	}
+
+
+	wr(0,v) ;
 	
 	return 0 ;
 }
@@ -470,7 +496,13 @@ int main(int argc, char *argv[])
 		u_int i2c_first = 0x4000 ;	// apart for EICROC0!
 
 		fw_flavor = rd(7) ;
-		LOG(INFO,"FW flavor: 0x%08X",fw_flavor) ;
+		u_int fw_version = rd(8) ;
+
+		if(fw_flavor>=0x20261100) {
+
+		}
+
+		LOG(INFO,"FW version \"%s\" [0x%08X], flavor 0x%08X",usr_access_str(fw_version),fw_version,fw_flavor) ;
 
 		switch(asic_type) {
 		case 10 :
@@ -618,13 +650,15 @@ int main(int argc, char *argv[])
 			v |= (clk40_delay<<1) ;		// delay from CLK40 to start of data; typically 1 or 0
 			v |= (asic_type<<4) ;	// ROC tyoe
 
+			// set readout type
 			switch(run_type) {
 			default :
 			case 0:
 				v |= (0<<8) ;		// pedestal=0
 				break ;
 			case 2 :
-				v |= (1<<8) ;		// CMDPULSE=1,
+				//v |= (1<<8) ;		// CMDPULSE=1,
+				v |= (0<<8) ;		// CMDPULSE=1,
 				break ;
 			case 3 :			// physics, wait for TRIGOUT
 			case 20 :			// pulser, wait for TRIGOUT
@@ -632,6 +666,9 @@ int main(int argc, char *argv[])
 				break ;
 			case 4 :			// physics, wait for external pin
 				v |= (4<<8) ;
+				break ;
+			case 10 :
+				v |= (1<<8) ;		// HACK: for timing tests
 				break ;
 			}
 
@@ -752,16 +789,17 @@ int main(int argc, char *argv[])
 			// per-pixel DEFAULTs, extracted from Alex' .py
 			i2c_wr(0x0001,0x80) ;	// 7bits disc threshold
 			i2c_wr(0x0002,0x70) ;	// vref to 0x40 but I will make it 0x70
+			i2c_wr(0x0003,0x90) ;	// NOT on cstest
+
+			//i2c_wr(0x0002,0x00) ;	// vref to 0x40 but I will make it 0x70
+
 
 			switch(run_type) {
-			case 0 :
+			case 0 :	// pedestal
 				i2c_wr(0x0002,0x00) ;	// NO Vref
-				i2c_wr(0x0003,0x90) ;	// on_ctest -- no
 				break ;
-			case 1 :			// pedestal but with Vref
-				i2c_wr(0x0003,0x90) ;	// on_ctest -- no
-				break ;
-			default :
+			case 2 :
+			case 20 :
 				i2c_wr(0x0003,0x94) ;	// on_ctest
 				break ;
 			}
@@ -947,7 +985,10 @@ int main(int argc, char *argv[])
 		if(i>=2000) {	// timeout
 			LOG(ERR,"Timeout: no TRIGOUT. No data available for this event.") ;
 		}
-
+		else {
+			LOG(TERR,"After i=%d",i) ;
+		}
+			
 //		printf("i=%d, reg1 0x%08X\n",i,v) ;
 
 

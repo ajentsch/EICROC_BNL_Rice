@@ -467,6 +467,7 @@ static u_short eicr_rd(u_short reg)
 
         i2c_start() ;
         ack = i2c_write((i2c_dev+2)<<1|1) ;
+	if(ack) retval |= 0x1000 ;
         i2c_read_m(1,&val) ;
         i2c_stop() ;
 
@@ -503,6 +504,8 @@ static u_short eicr_wr(u_short reg, u_char val)
         ack = i2c_write(val) ;
         if(ack) retval |= 0x20 ;
         i2c_stop() ;
+
+	if(retval) retval |= 0xF00 ;
 
         return retval ; // error if non-0
 }
