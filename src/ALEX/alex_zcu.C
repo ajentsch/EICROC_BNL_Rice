@@ -4,7 +4,9 @@
 #include <errno.h>
 
 #include <LOG/rtsLog.h>
-#include <ZCU106/zcu106.h>
+
+// Tonko: not needed
+//#include <ZCU106/zcu106.h>
 
 // Tonko: added for the new style
 #include <AXAU/eicroc_c.h>
@@ -12,13 +14,24 @@
 // Tonko: added static so it doesn't polute the main exec
 static int rewriteLocalRegisters(eicroc_c *eic);
 
-
+// Tonko: example on how to shorten the various calls for quicker typing
+static eicroc_c *eee ;
+static u_short i2c_wr(u_short reg, u_char val)
+{
+	return eee->i2c_wr(reg,val) ;
+}
+static u_short i2c_rd(u_short reg)
+{
+	return eee->i2c_rd(reg) ;
+}
 
 int alex_zcu106(eicroc_c *eic)
 {
 
+	eee = eic ;	// move to globally visible static...
+
 	int asic_type = eic->asic_type ;
-	int run_type = eic->run_type ;
+//	int run_type = eic->run_type ;
 	int num_events = eic->num_events ;
 	int mode = eic->mode ;
 
