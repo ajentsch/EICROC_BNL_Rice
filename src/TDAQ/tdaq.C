@@ -28,6 +28,8 @@ static int conn_open(struct conn *c, const char *host, const char *port) ;
 static void conn_close(struct conn *c) ;
 static int parse_hostport(const char *arg, char *host, size_t hsz,
                           char *port, size_t psz) ;
+static int get_use_filename(const char *text, char *out, size_t outsize,
+                     long *num, int *has_num) ;
 
 
 
@@ -145,15 +147,22 @@ int main(int argc, char **argv)
 			fprintf(stderr,"%s",buf) ;
 
 			if(strstr(buf,"USE_FILENAME")) {
-				
+				long num = 0 ;
+				int has_num = 0 ;
+				char fname[256] ;
+
 				if(ofile && ofile!=stdout) {	// don't close stdout!
 					fclose(ofile) ;
 					ofile = 0 ;
 				}
 
-//				LOG(INFO,"Using file \"%s\"",fname) ;
-				//ofile = fopen(fname,"w") ;
-				
+				int ret = get_use_filename(buf, fname, sizeof(fname), &num, &has_num) ;
+
+				LOG(TERR,"Using file \"%s\": ret %d, has_num %d, num %d",fname, ret,has_num,(int)num) ;
+				ofile = fopen(fname,"w") ;
+				if(ofile==0) {
+					LOG(ERR,"filename [%s] [%s]",fname,strerror(errno)) ;
+				}
 
 			}
 
@@ -301,3 +310,68 @@ static void conn_close(struct conn *c)
     c->fd = -1;
 }
 
+/*
+ * Finds "USE_FILENAME=<path> <number>" in 'text'.
+ *
+ * Path: copied into 'out' (size 'outsize').
+ *   - quoted  ("..." or '...') : ends at the closing quote, spaces allowed
+ *   - unquoted                  : ends at the first space/tab/end of line;
+ *                                 a space can be kept by escaping it as "\ "
+ *
+ * Number: the word right after the path, if it is a whole decimal integer
+ *   (optional sign). Stored in *num, and *has_num is set to 1; otherwise
+ *   *has_num is 0. Either pointer may be NULL if you don't need it.
+ *
+ * Returns length of the path, or -1 if not found / empty / too long.
+ */
+static int get_use_filename(const char *text, char *out, size_t outsize,
+                     long *num, int *has_num)
+{
+    static const char key[] = "USE_FILENAME=";
+    const char *p;
+    char *endp;
+    long val;
+    size_t len = 0;
+
+    if (has_num) *has_num = 0;
+    if (!text || !out || outsize == 0) return -1;
+    out[0] = '\0';
+
+    p = strstr(text, key);
+    if (!p) return -1;
+    p += sizeof(key) - 1;
+
+    if (*p == '"' || *p == '\'') {
+        /* Quoted: copy up to the matching quote (or end of string) */
+        char q = *p++;
+        while (*p && *p != q) {
+            if (len + 1 >= outsize) { out[0] = '\0'; return -1; }
+            out[len++] = *p++;
+        }
+        if (*p == q) p++;                           /* skip closing quote */
+    } else {
+        /* Unquoted: copy up to whitespace, "\ " is an escaped space */
+        while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n') {
+            if (p[0] == '\\' && p[1] == ' ') p++;   /* drop the backslash */
+            if (len + 1 >= outsize) { out[0] = '\0'; return -1; }
+            out[len++] = *p++;
+        }
+    }
+    out[len] = '\0';
+    if (len == 0) return -1;
+
+    /* Number: next word on the same line, must be digits only */
+    while (*p == ' ' || *p == '\t') p++;
+    if ((*p >= '0' && *p <= '9') || *p == '-' || *p == '+') {
+        errno = 0;
+        val = strtol(p, &endp, 10);
+        if (endp != p && errno == 0 &&
+            (*endp == '\0' || *endp == ' ' || *endp == '\t' ||
+             *endp == '\r' || *endp == '\n')) {
+            if (num) *num = val;
+            if (has_num) *has_num = 1;
+        }
+    }
+
+    return (int)len;
+}

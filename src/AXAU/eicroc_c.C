@@ -116,7 +116,8 @@ int eicroc_c::asic_reg_dump()
 // WARNING: only called when we want tdaq!
 int eicroc_c::run_start(const char *fname, u_int num_events)
 {
-	LOG(INFO,"USE_FILENAME=%s %d",fname, num_events)
+	// CRITICAL: must be done with this exact syntax
+	LOG(INFO,"Request: USE_FILENAME=%s %d ",fname, num_events) ;
 
 	int ret = run_start(stdout, num_events) ;
 
@@ -125,7 +126,7 @@ int eicroc_c::run_start(const char *fname, u_int num_events)
 
 int eicroc_c::run_start(FILE *f, u_int num_events)
 {
-	int ret = -1 ;
+	int ret = 0 ;
 	u_int dta ;
 	u_int evt = 0 ;
 	int cou = 0 ;	// counts datums per event
@@ -183,34 +184,34 @@ int eicroc_c::run_start(FILE *f, u_int num_events)
 		// setup
 		vv = reg_r(1) ;
 		vv &= ~(0x7<<8) ;	// clear 3 bits
-		LOG(TERR,"r1 0x%08X",vv) ;
+		LOG(NOTE,"r1 0x%08X",vv) ;
 		vv |= (rdout_mode<<8) ;
 		reg_w(1,vv) ;
-		LOG(TERR,"r1 0x%08X",vv) ;
+		LOG(NOTE,"r1 0x%08X",vv) ;
 
 		vv = reg_r(2) ;
 		vv &= ~(0x7<<1) ;	// clear 3 bits
 		vv |=(cmd_mode<<1) ;
-		LOG(TERR,"r2 0x%08X",vv) ;
+		LOG(NOTE,"r2 0x%08X",vv) ;
 		reg_w(2,vv) ;	// set cmd_mode, clear go
-		LOG(TERR,"r2 0x%08X",vv) ;
+		LOG(NOTE,"r2 0x%08X",vv) ;
 
 		reg_w(3,(start_acq_to_cmd<<8)|(cmd_to_end_acq)) ;
 
 		// clear run by pulsing
 		vv = reg_r(1) ;
-		LOG(TERR,"r1: 0x%08X",vv) ;
+		LOG(NOTE,"r1: 0x%08X",vv) ;
 		vv |= (1<<12)|(1<<0) ;	// 0:reset FIFO,  12:reset_state
 		reg_w(1,vv) ;
-		LOG(TERR,"r1: 0x%08X",vv) ;
+		LOG(NOTE,"r1: 0x%08X",vv) ;
 		vv &= ~((1<<12)|(1<<0)) ;
 		reg_w(1,vv) ;
-		LOG(TERR,"r1: 0x%08X",vv) ;
+		LOG(NOTE,"r1: 0x%08X",vv) ;
 
 
 		vv2 = reg_r(2) & 0xFFFE ;	// mask fire bit
 		reg_w(2,vv2) ;
-		LOG(TERR,"r2: 0x%08X",vv2) ;
+		LOG(NOTE,"r2: 0x%08X",vv2) ;
 
 
 		// ASIC mask
@@ -233,10 +234,10 @@ int eicroc_c::run_start(FILE *f, u_int num_events)
 		reg_w(0,vv) ;		// to running!
 
 
-		LOG(TERR,"regs at start 0..2: 0x%08X 0x%08X 0x%08X",reg_r(0),reg_r(1),reg_r(2)) ;
-		LOG(TERR,"regs at start 3..5: 0x%08X 0x%08X 0x%08X",reg_r(3),reg_r(4),reg_r(5)) ;
+		LOG(NOTE,"regs at start 0..2: 0x%08X 0x%08X 0x%08X",reg_r(0),reg_r(1),reg_r(2)) ;
+		LOG(NOTE,"regs at start 3..5: 0x%08X 0x%08X 0x%08X",reg_r(3),reg_r(4),reg_r(5)) ;
 
-		LOG(TERR,"vv2 0x%08X",vv2) ;
+		LOG(NOTE,"vv2 0x%08X",vv2) ;
 
 
 
@@ -253,11 +254,11 @@ int eicroc_c::run_start(FILE *f, u_int num_events)
 			int trl_ix ;
 			time_t t_event ;
 
-			//LOG(TERR,"r1 0x%08X, r2 0x%08X to 0x%04X",reg_r(1),reg_r(2),vv2|1) ;
+			//LOG(NOTE,"r1 0x%08X, r2 0x%08X to 0x%04X",reg_r(1),reg_r(2),vv2|1) ;
 			reg_w(2,vv2|1) ;	// fire
 			t_event = time(0) ;
 
-			//LOG(TERR,"r1 0x%08X, r2 0x%08X",reg_r(1), reg_r(2)) ;
+			//LOG(NOTE,"r1 0x%08X, r2 0x%08X",reg_r(1), reg_r(2)) ;
 		
 			re_wait:;
 
@@ -278,7 +279,7 @@ int eicroc_c::run_start(FILE *f, u_int num_events)
 					goto end_fifo;
 				}
 				else {
-					//LOG(TERR,"wait: %d",time(0)-t_event) ;
+					//LOG(NOTE,"wait: %d",time(0)-t_event) ;
 
 					if(first || ((time(0)-t_event)>5)) {
 						LOG(TERR,"  waiting for trigger...") ;
@@ -360,6 +361,7 @@ int eicroc_c::run_start(FILE *f, u_int num_events)
 			// switch off printf
 			if(err) {
 				LOG(ERR,"evt %d: error 0x%X",i,err) ;
+				ret = -1 ; 
 			}
 
 			if((evt%1000)==1) {
@@ -503,7 +505,7 @@ int eicroc_c::run_start(FILE *f, u_int num_events)
 
 	float rate = (float)evt/(float)(time(0)-t_start) ;
 
-	LOG(INFO,"run_start: done with %d events in %d seconds, %.1f Hz",evt,time(0)-t_start,rate) ;
+	LOG(INFO,"run_start: done with %d events in %d seconds, %.1f Hz [%d]",evt,time(0)-t_start,rate,ret) ;
 	
 	return ret ;
 }

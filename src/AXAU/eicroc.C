@@ -37,47 +37,7 @@ static void sighandler(int sig)
 }
 #endif
 
-/* Split a line into argv-style tokens (in place).
-   Supports 'single quotes', "double quotes" and backslash escapes. */
-static char **split_args(char *s, int *argc_out)
-{
-    size_t cap = 8, n = 1;                 /* slot 0 is reserved for argv[0] */
-    char **v = (char **)malloc(cap * sizeof *v);
-    if (!v) return NULL;
-    v[0] = NULL;
-
-    char *r = s;
-    for (;;) {
-        while (isspace((unsigned char)*r)) r++;
-        if (!*r) break;
-
-        char *start = r, *w = r, quote = 0;
-        for (; *r; r++) {
-            if (quote) {
-                if (*r == quote)                          quote = 0;
-                else if (quote == '"' && *r == '\\' && r[1]) *w++ = *++r;
-                else                                      *w++ = *r;
-            } else if (*r == '\'' || *r == '"')           quote = *r;
-            else if (*r == '\\' && r[1])                  *w++ = *++r;
-            else if (isspace((unsigned char)*r)) { r++; break; }
-            else                                          *w++ = *r;
-        }
-        *w = '\0';
-
-        if (n + 2 > cap) {
-            cap *= 2;
-            char **tmp = (char **)realloc(v, cap * sizeof *v);
-            if (!tmp) { free(v); return NULL; }
-            v = tmp;
-        }
-        v[n++] = start;
-    }
-    v[n] = NULL;
-    *argc_out = (int)n;
-    return v;
-}
-
-
+static char **split_args(char *s, int *argc_out) ;
 
 int main(int argc, char *argv[])
 {
@@ -314,26 +274,42 @@ int main(int argc, char *argv[])
 
 	// user's overrides come last but before run-start
 	if((eic->mode & 0xFF00)==0x100) {	// Tonko's tests
+		u_int l_mode = eic->mode & 0xFF ;	// shortcut
+
 		LOG(WARN,"Calling test code") ;
 
-		if((eic->mode & 0x0F0)==0x010) {
+		if(l_mode==0x10) {	// reset ON
 			eic->asic_reset(1) ;
 		}
-		if((eic->mode & 0x0F0)==0x020) {
+		if(l_mode==0x20) {	// reset OFF (aka un-reset)
 			eic->asic_reset(2) ;
 		}
 
-		if((eic->mode & 0x0F0)==0x030) {
+		// hacks...
+		if(l_mode==0x30) {
 			eic->eicroc0_hack() ;
+		}
+
+		// debugging
+		if(l_mode==0x41) {
+			for(int i=0;i<10;i++) {
+				char fname[256] ;
+
+				sprintf(fname,"/tmp/ttt_%02d.dta",i) ;
+				
+				int ret = eic->run_start(fname,eic->num_events) ;
+
+				LOG(TERR,"Run to %s returned %d",fname,ret) ;
+			}
 		}
 	}
 
 	if((eic->mode & 0xFF00)==0x200) {	// Alex
 		LOG(WARN,"Calling Alex code -- not yet implemented") ;
-//		if(alex_zcu106(eic)<0) {
-//			LOG(INFO,"alex_zcu requests termination. Bye.") ;
-//			return 0 ;
-//		}
+		if(alex_zcu106(eic)<0) {
+			LOG(INFO,"alex_zcu requests termination. Bye.") ;
+			return 0 ;
+		}
 	}
 
 
@@ -382,5 +358,45 @@ int main(int argc, char *argv[])
 
 
 	return 0;
+}
+
+/* Split a line into argv-style tokens (in place).
+   Supports 'single quotes', "double quotes" and backslash escapes. */
+static char **split_args(char *s, int *argc_out)
+{
+    size_t cap = 8, n = 1;                 /* slot 0 is reserved for argv[0] */
+    char **v = (char **)malloc(cap * sizeof *v);
+    if (!v) return NULL;
+    v[0] = NULL;
+
+    char *r = s;
+    for (;;) {
+        while (isspace((unsigned char)*r)) r++;
+        if (!*r) break;
+
+        char *start = r, *w = r, quote = 0;
+        for (; *r; r++) {
+            if (quote) {
+                if (*r == quote)                          quote = 0;
+                else if (quote == '"' && *r == '\\' && r[1]) *w++ = *++r;
+                else                                      *w++ = *r;
+            } else if (*r == '\'' || *r == '"')           quote = *r;
+            else if (*r == '\\' && r[1])                  *w++ = *++r;
+            else if (isspace((unsigned char)*r)) { r++; break; }
+            else                                          *w++ = *r;
+        }
+        *w = '\0';
+
+        if (n + 2 > cap) {
+            cap *= 2;
+            char **tmp = (char **)realloc(v, cap * sizeof *v);
+            if (!tmp) { free(v); return NULL; }
+            v = tmp;
+        }
+        v[n++] = start;
+    }
+    v[n] = NULL;
+    *argc_out = (int)n;
+    return v;
 }
 
