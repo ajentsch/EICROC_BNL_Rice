@@ -152,6 +152,10 @@ int eicroc_c::run_start(FILE *f, u_int num_events)
 		cmd_mode = 0 ;
 		rdout_mode = 3 ;	// wait for TRGOUT
 		break ;
+	case 21 :
+		cmd_mode = 0 ;		//  cmdpulse
+		rdout_mode = 4 ;	//  but wait for external trigger
+		break ;
 	case 3:
 		rdout_mode = 4 ;	// physics: wait for external trigger
 		break ;
@@ -909,6 +913,7 @@ int eicroc_c::asic_configure()
 		break ;
 	case 2 :
 	case 20 :
+	case 21 :
 		on_ctest = 0x04 ;
 		break ;
 	}
@@ -1086,6 +1091,8 @@ const char *eicroc_c::rt2c()
 		return "PHYSICSwTRGOUT" ;
 	case 20 :
 		return "CMDPULSEwTRGOUT" ;
+	case 21 :
+		return "CMDPULSEwTRIGGER" ;
 	}
 
 	return "run_type:UNKNOWN" ;
