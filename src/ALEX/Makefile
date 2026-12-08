@@ -15,5 +15,4 @@ depend:
 # DO NOT DELETE
 
 alex_zcu.o: ../LOG/rtsLog.h
-alex_zcu.o: ../ZCU106/zcu106.h
 alex_zcu.o: ../AXAU/eicroc_c.h

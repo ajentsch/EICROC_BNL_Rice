@@ -7,7 +7,8 @@ ARCH := $(shell uname -m)
 
 .PHONY: save
 
-BINS := eicroc machine parser dam_test eicroc_old get_hit
+BINS := eicroc 
+#machine parser dam_test eicroc_old get_hit
 
 
 all: $(BINS)
@@ -57,9 +58,10 @@ PW ?= user
 
 FILES := eicroc.C eicroc_c.C eicroc_c.h dam_c.C dam_c.h Makefile
 
+# removed scp's -p
 peta: $(FILES)
-	@sshpass -p '$(PW)' scp -p -o StrictHostKeyChecking=no $(FILES) $(TARGET):src/AXAU/
-	@sshpass -p '$(PW)' scp -p -o StrictHostKeyChecking=no ../ALEX/alex_zcu.C $(TARGET):src/ALEX/
+	@sshpass -p '$(PW)' scp  -o StrictHostKeyChecking=no $(FILES) $(TARGET):src/AXAU/
+	@sshpass -p '$(PW)' scp  -o StrictHostKeyChecking=no ../ALEX/alex_zcu.C $(TARGET):src/ALEX/
 	@sshpass -p '$(PW)' ssh $(TARGET) 'cd src/AXAU ; make eicroc ; make save'
 
 # DO NOT DELETE
