@@ -4,7 +4,8 @@ include ../rtsmakefile.def
 #LDLIBS+= -lmosquitto
 
 LIBS = zcu106lib.o
-BINS = decoder ana_dta zcu106
+BINS = decoder ana_dta 
+#zcu106
 
 all: $(BINS) $(LIBS)
 

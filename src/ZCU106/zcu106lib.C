@@ -510,6 +510,46 @@ static u_short eicr_wr(u_short reg, u_char val)
         return retval ; // error if non-0
 }
 
+u_short zcu_i2c_scan()
+{
+	int ret = 0 ;
+
+	if(ser_usb<0) {	// Petalinux
+		for(int i=0;i<128;i++) {
+			u_char f ;
+
+			i2c_start() ;
+			f = i2c_write((i<<1)|1) ;
+			if(f==0) {
+				ret++ ;
+				LOG(TERR,"I2C scan: 0x%02X found",i) ;
+			}
+			i2c_stop() ;
+		}
+	}
+	else {
+		char cmd[32] ;
+
+		sprintf(cmd,"2 \n") ;
+		ser_write(cmd) ;
+
+		for(int i=0;i<128;i++) {
+			int ret = ser_ln_read(cmd) ;
+			if(ret>0) {
+				LOG(TERR,"[%s]",cmd) ;
+			}
+			else {
+				break ;
+			}
+		}
+	}
+		
+
+	LOG(INFO,"I2C scan: found %d devices",ret) ;
+	
+	return 0 ; ;
+}
+
 u_short zcu_i2c_wr(u_short reg, u_char val)
 {
 
